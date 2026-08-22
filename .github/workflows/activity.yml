@@ -1,0 +1,35 @@
+name: activity
+
+on:
+  schedule:
+    # 21:17 UTC = 06:17 JST. Off the hour so it is not queued with everyone else.
+    - cron: "17 21 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Render activity block
+        env:
+          CONTRIB_TOKEN: ${{ secrets.CONTRIB_TOKEN }}
+        run: python3 scripts/contrib.py
+
+      - name: Commit if changed
+        run: |
+          if git diff --quiet -- README.md; then
+            echo "nothing to commit"
+            exit 0
+          fi
+          # Commit as the bot so these refreshes do not inflate the very
+          # contribution counts this workflow reports.
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add README.md
+          git commit -m "chore: refresh activity block"
+          git push
