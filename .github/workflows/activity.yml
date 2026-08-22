@@ -13,7 +13,8 @@ jobs:
   render:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      # v4 は Node 20 依存で非推奨警告が出る。v7 は node24 ランタイム。
+      - uses: actions/checkout@v7
 
       - name: Render activity block
         env:
