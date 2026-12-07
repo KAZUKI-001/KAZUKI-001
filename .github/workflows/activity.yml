@@ -18,7 +18,9 @@ jobs:
 
       - name: Render activity block
         env:
-          CONTRIB_TOKEN: ${{ secrets.CONTRIB_TOKEN }}
+          # The job's own token is enough (no PAT): the script reads the
+          # repository owner's public contribution calendar.
+          GITHUB_TOKEN: ${{ github.token }}
         run: python3 scripts/contrib.py
 
       - name: Commit if changed
