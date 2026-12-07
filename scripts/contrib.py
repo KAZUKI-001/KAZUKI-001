@@ -22,8 +22,8 @@ API = "https://api.github.com/graphql"
 
 # Counts only — no repository or commit fields anywhere in this query.
 QUERY = """
-query {
-  viewer {
+query($owner: String!) {
+  user(login: $owner) {
     contributionsCollection {
       contributionCalendar {
         totalContributions
@@ -58,10 +58,10 @@ SECTION = """### `$ cat .activity`
 """
 
 
-def fetch(token):
+def fetch(token, owner):
     req = urllib.request.Request(
         API,
-        data=json.dumps({"query": QUERY}).encode(),
+        data=json.dumps({"query": QUERY, "variables": {"owner": owner}}).encode(),
         headers={
             "Authorization": "bearer " + token,
             "Content-Type": "application/json",
@@ -73,7 +73,10 @@ def fetch(token):
 
     if "errors" in payload:
         raise SystemExit("GraphQL error: " + json.dumps(payload["errors"]))
-    return payload["data"]["viewer"]["contributionsCollection"]["contributionCalendar"]
+    user = (payload.get("data") or {}).get("user")
+    if not user:
+        raise SystemExit("GraphQL returned no user for login %r" % owner)
+    return user["contributionsCollection"]["contributionCalendar"]
 
 
 def flatten(calendar):
@@ -163,13 +166,14 @@ def splice(readme, body):
 
 
 def main():
-    token = os.environ.get("CONTRIB_TOKEN", "").strip()
+    # The workflow's own GITHUB_TOKEN is enough: the calendar is read for a
+    # named user rather than the token's viewer, so no personal access token
+    # is needed. Private contributions are included as bare counts only while
+    # the profile setting "Include private contributions" is on.
+    token = os.environ.get("GITHUB_TOKEN", "").strip()
     if not token:
-        raise SystemExit(
-            "CONTRIB_TOKEN is not set. Create a classic PAT with the read:user "
-            "scope and add it as a repository secret named CONTRIB_TOKEN. "
-            "Without it the API returns public contributions only."
-        )
+        raise SystemExit("GITHUB_TOKEN is not set (the workflow passes github.token).")
+    owner = os.environ.get("GITHUB_REPOSITORY_OWNER", "").strip() or "KAZUKI-001"
 
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     path = os.path.join(root, "README.md")
@@ -177,7 +181,7 @@ def main():
     with open(path, encoding="utf-8") as handle:
         readme = handle.read()
 
-    updated = splice(readme, render(fetch(token)))
+    updated = splice(readme, render(fetch(token, owner)))
 
     if updated == readme:
         print("no change")
